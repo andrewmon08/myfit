@@ -11,7 +11,9 @@
     unit: "kg",
     nextDay: "A",
     current: null,
-    history: []
+    history: [],
+    walks: [],
+    walkGoal: 150
   });
 
   let state = load();
@@ -55,6 +57,10 @@
   function workoutsThisWeek() {
     const s = startOfWeek().getTime();
     return state.history.filter((h) => new Date(h.date).getTime() >= s).length;
+  }
+  function walkMinutesThisWeek() {
+    const s = startOfWeek().getTime();
+    return state.walks.filter((w) => new Date(w.date).getTime() >= s).reduce((t, w) => t + (+w.minutes || 0), 0);
   }
   // Consecutive weeks (ending this or last week) with at least 2 workouts.
   function weekStreak() {
@@ -240,6 +246,21 @@
         <h3>This week</h3>
         <div class="progress"><div style="width:${Math.min(100, (workoutsThisWeek() / 3) * 100)}%"></div></div>
         <p class="muted">${workoutsThisWeek()} of 3 workouts. Rest at least 1 day between sessions (e.g. Mon / Wed / Fri).</p>
+      </div>
+      ${walkCard()}`;
+  }
+
+  function walkCard() {
+    const mins = walkMinutesThisWeek();
+    return `<div class="card stack">
+        <h3>🚶 Walkpad</h3>
+        <div class="progress"><div style="width:${Math.min(100, (mins / state.walkGoal) * 100)}%"></div></div>
+        <p class="muted">${mins} of ${state.walkGoal} min this week. Walk on rest days or while working — every bit counts.</p>
+        <div class="row wrap">
+          <input type="number" inputmode="numeric" min="1" placeholder="min" id="walk-min" aria-label="Minutes">
+          <input type="number" inputmode="decimal" step="0.1" min="0" placeholder="km (opt.)" id="walk-km" aria-label="Distance in km">
+          <button class="btn" data-action="log-walk">Log walk</button>
+        </div>
       </div>`;
   }
 
@@ -315,22 +336,29 @@
 
   function historyView() {
     const total = state.history.length;
-    const list = state.history.slice().reverse().map((h, ri) => {
-      const idx = state.history.length - 1 - ri;
+    const workoutEntries = state.history.map((h, idx) => {
       const items = h.items.map((it) => {
         const ex = EXERCISES[it.id];
         if (!ex || !it.sets.length) return "";
         return `<li>${esc(ex.name)}: ${it.weight ? esc(it.weight) + " " + state.unit + " · " : ""}${it.sets.map(esc).join(", ")}</li>`;
       }).join("");
-      return `<details class="card hist">
+      return { date: h.date, html: `<details class="card hist">
         <summary class="row between">
           <span><strong>Day ${esc(h.day)}</strong> · ${fmtDate(h.date)}</span>
           <span class="muted">${h.durationMin} min</span>
         </summary>
         <ul>${items}</ul>
         <button class="btn small danger" data-action="del-hist" data-i="${idx}">Delete</button>
-      </details>`;
-    }).join("");
+      </details>` };
+    });
+    const walkEntries = state.walks.map((w, idx) => ({ date: w.date, html: `<div class="card row between">
+        <span>🚶 <strong>Walk</strong> · ${fmtDate(w.date)}</span>
+        <span class="row"><span class="muted">${esc(w.minutes)} min${w.km ? " · " + esc(w.km) + " km" : ""}</span>
+        <button class="btn small danger" data-action="del-walk" data-i="${idx}">✕</button></span>
+      </div>` }));
+    const list = workoutEntries.concat(walkEntries)
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .map((e) => e.html).join("");
     return `
       <div class="card">
         <div class="stats">
@@ -338,8 +366,9 @@
           <div class="stat"><strong>${workoutsThisWeek()}</strong><span>This week</span></div>
           <div class="stat"><strong>${weekStreak()}</strong><span>Week streak</span></div>
         </div>
+        <p class="muted" style="margin-bottom:0">🚶 ${walkMinutesThisWeek()} / ${state.walkGoal} walking minutes this week</p>
       </div>
-      ${list || `<div class="card muted">No workouts yet. Your completed sessions will appear here.</div>`}`;
+      ${list || `<div class="card muted">No workouts yet. Your completed sessions and walks will appear here.</div>`}`;
   }
 
   function programView() {
@@ -353,6 +382,7 @@
           <li><strong>Progression:</strong> when you hit the top of the rep range on every set, add a little weight next time.</li>
           <li><strong>Effort:</strong> finish each set feeling you could do 1–3 more good reps.</li>
           <li><strong>Low bending:</strong> keep dumbbells on the bench/chair between sets. Mat exercises are always last.</li>
+          <li><strong>Walkpad:</strong> use it for the warm-up, and aim for ${state.walkGoal} min of walking across the week (e.g. 20–30 min on rest days or at your desk). Walking helps recovery, heart health and fat loss without tiring your muscles for lifting.</li>
         </ul>
       </div>
       ${DAYS.map((d) => `<div class="card">
@@ -379,6 +409,10 @@
         <div class="row between"><label>Weight unit</label>
           <select data-field="unit">
             ${["kg", "lb"].map((u) => `<option ${u === state.unit ? "selected" : ""}>${u}</option>`).join("")}
+          </select></div>
+        <div class="row between"><label>Weekly walking goal</label>
+          <select data-field="walkGoal">
+            ${[60, 90, 120, 150, 200, 300].map((m) => `<option value="${m}" ${m === state.walkGoal ? "selected" : ""}>${m} min</option>`).join("")}
           </select></div>
         <div class="row between"><label>Program start date</label>
           <input type="text" style="width:130px" value="${esc(state.startDate || "not started")}" disabled></div>
@@ -437,6 +471,18 @@
       case "del-hist":
         if (confirm("Delete this workout from history?")) { state.history.splice(+el.dataset.i, 1); save(); render(); }
         break;
+      case "log-walk": {
+        const minutes = Math.round(parseFloat($("#walk-min").value));
+        const km = parseFloat($("#walk-km").value);
+        if (!(minutes > 0)) { alert("Enter how many minutes you walked."); break; }
+        state.walks.push({ date: new Date().toISOString(), minutes, km: km > 0 ? km : null });
+        save();
+        render();
+        break;
+      }
+      case "del-walk":
+        if (confirm("Delete this walk?")) { state.walks.splice(+el.dataset.i, 1); save(); render(); }
+        break;
       case "export": exportData(); break;
       case "reset":
         if (confirm("Delete ALL workouts and settings? This cannot be undone.")) { state = defaults(); save(); render(); }
@@ -456,6 +502,7 @@
     const f = el.dataset.field;
     if (f === "restSeconds") { state.restSeconds = +el.value; save(); }
     else if (f === "unit") { state.unit = el.value; save(); }
+    else if (f === "walkGoal") { state.walkGoal = +el.value; save(); }
     else if (f === "import" && el.files[0]) importData(el.files[0]);
   });
 

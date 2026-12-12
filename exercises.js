@@ -3,12 +3,12 @@
 // bend: "none" = no bending over, "mild" = slight lean with support, "floor" = done on the mat.
 const EXERCISES = {
   warmup: {
-    name: "Warm-up (5 min)",
+    name: "Warm-up (5–7 min)",
     muscles: "Whole body",
     bend: "none",
-    equipment: "None",
+    equipment: "Walkpad",
     steps: [
-      "March on the spot for 60 seconds, swinging your arms.",
+      "Walk on the walkpad for 4–5 minutes at an easy-to-brisk pace, swinging your arms.",
       "Arm circles: 10 forwards, 10 backwards.",
       "Hip circles: hands on hips, 10 each direction.",
       "Sit-to-stand from your bench: 10 slow reps, no weight.",
@@ -16,6 +16,7 @@ const EXERCISES = {
     ],
     cues: [
       "Move easily — raise your heart rate, don't tire yourself out.",
+      "No walkpad handy? March on the spot for 2 minutes instead.",
       "Set your dumbbells on the bench or a chair now so you never lift them off the floor."
     ],
     mistakes: ["Skipping it. Joints at 38+ appreciate a proper warm-up."],

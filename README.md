@@ -2,7 +2,7 @@
 
 A personal strength & muscle tracker that installs on Android as an app (PWA). Works offline; data is stored on your phone.
 
-**Program:** 3 full-body dumbbell sessions per week (Day A → B → C), ~20–30 minutes, built for a beginner returning to exercise. Equipment: dumbbells, flat bench, exercise mat. Low on bending down — dumbbells live on the bench between sets and mat exercises are always last.
+**Program:** 3 full-body dumbbell sessions per week (Day A → B → C), ~20–30 minutes, built for a beginner returning to exercise. Equipment: dumbbells, flat bench, exercise mat, walkpad. Low on bending down — dumbbells live on the bench between sets and mat exercises are always last. The walkpad is used for the warm-up and for a weekly walking goal (default 150 min).
 
 ## Features
 - Tick off each set / exercise as you go, log weight and reps
@@ -11,6 +11,7 @@ A personal strength & muscle tracker that installs on Android as an app (PWA). W
 - Remembers last weight/reps and tells you when to go heavier
 - Weeks 1–2 ease-in (2 sets), then 3 sets
 - History, weekly count and week streak
+- Walkpad log (minutes + optional km) with a weekly walking goal
 - Backup export/import
 
 ## Put it on GitHub & your phone
