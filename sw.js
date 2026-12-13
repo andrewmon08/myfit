@@ -1,10 +1,11 @@
 // Bump CACHE when you change any app file so phones pick up the update.
-const CACHE = "myfit-v1";
+const CACHE = "myfit-v2";
 const ASSETS = [
   "./",
   "index.html",
   "styles.css",
   "app.js",
+  "gamify.js",
   "exercises.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
@@ -13,7 +14,7 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" })))));
   self.skipWaiting();
 });
 
@@ -24,11 +25,11 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
-// Network first (so updates arrive when online), fall back to cache when offline.
+// Network first (revalidating with the server) so updates arrive when online; cache when offline.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

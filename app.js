@@ -13,11 +13,23 @@
     current: null,
     history: [],
     walks: [],
-    walkGoal: 150
+    walkGoal: 150,
+    sound: true,
+    vibrate: true
   });
 
   let state = load();
   let tab = "today";
+  let stats = null;
+  const prToasted = new Set();
+  // Remember bar widths so re-renders animate from the previous value.
+  const barPct = {};
+  const bar = (key, pct, cls = "progress") => {
+    pct = Math.max(0, Math.min(100, pct));
+    const from = barPct[key] ?? 0;
+    barPct[key] = pct;
+    return `<div class="${cls}"><div data-pct="${pct}" style="width:${from}%"></div></div>`;
+  };
 
   // ---------- storage ----------
   function load() {
@@ -101,9 +113,10 @@
     const reps = last.sets.map(Number).filter((n) => !isNaN(n) && n > 0);
     if (!reps.length) return "";
     if (reps.every((r) => r >= item.max)) {
-      return item.type === "time"
-        ? "💪 You hit the top last time — go a little heavier."
-        : "💪 You hit the top of the range — add a little weight (+1–2 " + state.unit + ").";
+      if (item.type === "time") return "💪 You hit the top last time — go a little heavier.";
+      return parseFloat(last.weight) > 0
+        ? "💪 You hit the top of the range — add a little weight (+1–2 " + state.unit + ")."
+        : "💪 Top of the range! Slow each rep down or hold a light dumbbell.";
     }
     return "Aim to beat last time by 1 rep on any set.";
   }
@@ -135,10 +148,12 @@
     const doneCount = cur.items.filter(isItemDone).length;
     if (doneCount < cur.items.length &&
         !confirm(`You've completed ${doneCount}/${cur.items.length} exercises. Finish anyway?`)) return;
+    const before = Game.computeStats(state);
+    const durationMin = Math.round((Date.now() - cur.startedAt) / 60000);
     state.history.push({
       day: cur.day,
       date: new Date().toISOString(),
-      durationMin: Math.round((Date.now() - cur.startedAt) / 60000),
+      durationMin,
       items: cur.items.map((it, i) => {
         const def = PROGRAM[cur.day].items[i];
         return {
@@ -151,16 +166,19 @@
     });
     state.nextDay = DAYS[(DAYS.indexOf(cur.day) + 1) % DAYS.length];
     state.current = null;
+    prToasted.clear();
     stopRest();
     save();
     render();
     window.scrollTo(0, 0);
-    alert("Workout saved! Great job 🎉");
+    const after = Game.computeStats(state);
+    Game.celebrate({ before, after, durationMin, prCount: after.prs - before.prs });
   }
 
   function cancelWorkout() {
     if (!confirm("Discard this workout?")) return;
     state.current = null;
+    prToasted.clear();
     stopRest();
     save();
     render();
@@ -182,7 +200,8 @@
     const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
     $("#rest-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     if (left <= 0) {
-      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      Game.buzz([300, 150, 300]);
+      Game.sound("badge");
       stopRest();
     }
   }
@@ -215,19 +234,42 @@
   // ---------- views ----------
   function render() {
     const week = weekNumber();
-    $("#week-badge").textContent = state.startDate ? `Week ${week} · ${workoutsThisWeek()}/3 this week` : "Let's start!";
+    stats = Game.computeStats(state);
+    Game.fx.sound = state.sound;
+    Game.fx.vibrate = state.vibrate;
+    $("#week-badge").textContent = state.startDate ? `Week ${week} · ${workoutsThisWeek()}/3` : "Let's start!";
+    $("#lvl-chip").textContent = `⭐ Lv ${stats.lvl.level}`;
+    $("#hdr-xp").style.width = (stats.lvl.into / stats.lvl.need) * 100 + "%";
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     const view = $("#view");
     if (tab === "today") view.innerHTML = state.current ? workoutView() : startView();
     else if (tab === "history") view.innerHTML = historyView();
     else if (tab === "program") view.innerHTML = programView();
     else view.innerHTML = settingsView();
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      view.querySelectorAll("[data-pct]").forEach((b) => { b.style.width = b.dataset.pct + "%"; })));
+  }
+
+  function playerCard() {
+    const streak = weekStreak();
+    return `<div class="card player">
+        <div class="row between">
+          <div><div class="lvl-num">Level ${stats.lvl.level}</div><div class="muted">${esc(stats.lvl.title)}</div></div>
+          <div class="row">
+            <div class="mini-stat">${streak ? "🔥" : "🌱"}<b>${streak}</b><span>wk streak</span></div>
+            <div class="mini-stat">🏅<b>${stats.badges.length}</b><span>badges</span></div>
+          </div>
+        </div>
+        ${bar("lvl", (stats.lvl.into / stats.lvl.need) * 100, "xpbar big")}
+        <p class="muted" style="margin:6px 0 0">${stats.lvl.into} / ${stats.lvl.need} XP to level ${stats.lvl.level + 1}</p>
+      </div>`;
   }
 
   function startView() {
     const day = state.nextDay;
     const p = PROGRAM[day];
     return `
+      ${playerCard()}
       <div class="card stack">
         <p class="muted">Next up</p>
         <h2>${esc(p.title)}</h2>
@@ -240,11 +282,11 @@
               <span class="muted">${it.type === "check" ? "" : targetText(it, setsForWeek())}</span>
             </div>`).join("")}
         </div>
-        <button class="btn wide" data-action="start" data-day="${day}">Start workout</button>
+        <button class="btn wide pulse" data-action="start" data-day="${day}">Start workout</button>
       </div>
       <div class="card">
         <h3>This week</h3>
-        <div class="progress"><div style="width:${Math.min(100, (workoutsThisWeek() / 3) * 100)}%"></div></div>
+        ${bar("week", (workoutsThisWeek() / 3) * 100)}
         <p class="muted">${workoutsThisWeek()} of 3 workouts. Rest at least 1 day between sessions (e.g. Mon / Wed / Fri).</p>
       </div>
       ${walkCard()}`;
@@ -254,8 +296,8 @@
     const mins = walkMinutesThisWeek();
     return `<div class="card stack">
         <h3>🚶 Walkpad</h3>
-        <div class="progress"><div style="width:${Math.min(100, (mins / state.walkGoal) * 100)}%"></div></div>
-        <p class="muted">${mins} of ${state.walkGoal} min this week. Walk on rest days or while working — every bit counts.</p>
+        ${bar("walk", (mins / state.walkGoal) * 100)}
+        <p class="muted">${mins} of ${state.walkGoal} min this week · +1 XP per minute. Walk on rest days or while working.</p>
         <div class="row wrap">
           <input type="number" inputmode="numeric" min="1" placeholder="min" id="walk-min" aria-label="Minutes">
           <input type="number" inputmode="decimal" step="0.1" min="0" placeholder="km (opt.)" id="walk-km" aria-label="Distance in km">
@@ -276,7 +318,7 @@
       const bendTag = ex.bend !== "none" ? `<span class="tag ${ex.bend}">${BEND_LABEL[ex.bend]}</span>` : "";
 
       if (def.type === "check") {
-        return `<div class="card ${itemDone ? "done" : ""}">
+        return `<div class="card ${itemDone ? "done" : ""}" data-card="${i}">
           <div class="ex-head">
             <div class="ex-title"><h3>${esc(ex.name)}</h3><span class="muted">${esc(ex.muscles)}</span></div>
             <button class="btn small ghost" data-action="howto" data-ex="${it.id}">How to</button>
@@ -292,7 +334,8 @@
           : def.type === "time"
             ? "First time — pick dumbbells you can hold comfortably for the full time."
             : "First time — pick a weight you could lift ~3 more reps than the target.";
-      return `<div class="card ${itemDone ? "done" : ""}">
+      const best = stats.best[it.id];
+      return `<div class="card ${itemDone ? "done" : ""}" data-card="${i}">
         <div class="ex-head">
           <div class="ex-title">
             <h3>${esc(ex.name)}</h3>
@@ -301,7 +344,7 @@
           </div>
           <button class="btn small ghost" data-action="howto" data-ex="${it.id}">How to</button>
         </div>
-        <div class="last">${lastText}</div>
+        <div class="last">${lastText}${best ? ` · 🏆 best ${best} ${state.unit}` : ""}</div>
         <div class="hint">${suggestion(def, last)}</div>
         <div class="weight">
           <label>Weight</label>
@@ -322,14 +365,15 @@
       </div>`;
     }).join("");
 
+    const allDone = done === cur.items.length;
     return `
-      <div class="card">
-        <div class="row between"><h2>${esc(p.title)}</h2></div>
-        <div class="progress"><div style="width:${(done / cur.items.length) * 100}%"></div></div>
-        <p class="muted">${done}/${cur.items.length} exercises done · rest ${state.restSeconds}s between sets · leave reps blank = hit the top of range</p>
+      <div class="card session-head">
+        <div class="row between"><h2>${esc(p.title)}</h2><span class="xp-pill">+${Game.sessionXP(cur, PROGRAM, stats.best)} XP</span></div>
+        ${bar("session", (done / cur.items.length) * 100)}
+        <p class="muted">${done}/${cur.items.length} exercises · rest ${state.restSeconds}s · blank reps = top of range</p>
       </div>
       ${cards}
-      <button class="btn wide" data-action="finish">Finish workout</button>
+      <button class="btn wide ${allDone ? "pulse glow" : ""}" data-action="finish">${allDone ? "🏆 Finish & claim XP" : "Finish workout"}</button>
       <p></p>
       <button class="btn wide secondary" data-action="cancel">Discard workout</button>`;
   }
@@ -360,14 +404,26 @@
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .map((e) => e.html).join("");
     return `
+      ${playerCard()}
       <div class="card">
         <div class="stats">
           <div class="stat"><strong>${total}</strong><span>Workouts</span></div>
-          <div class="stat"><strong>${workoutsThisWeek()}</strong><span>This week</span></div>
-          <div class="stat"><strong>${weekStreak()}</strong><span>Week streak</span></div>
+          <div class="stat"><strong>${stats.prs}</strong><span>PRs</span></div>
+          <div class="stat"><strong>${stats.xp}</strong><span>Total XP</span></div>
         </div>
-        <p class="muted" style="margin-bottom:0">🚶 ${walkMinutesThisWeek()} / ${state.walkGoal} walking minutes this week</p>
+        <p class="muted" style="margin-bottom:0">🚶 ${walkMinutesThisWeek()} / ${state.walkGoal} walking minutes this week · best streak ${stats.bestStreak} wk</p>
       </div>
+      <div class="card">
+        <h3>Badges <span class="muted">${stats.badges.length}/${Game.BADGES.length}</span></h3>
+        <div class="badges">
+          ${Game.BADGES.map((b) => {
+            const on = stats.badges.includes(b.id);
+            return `<div class="badge-tile ${on ? "unlocked" : ""}" title="${esc(b.desc)}">
+              <span>${on ? b.icon : "🔒"}</span><b>${esc(b.name)}</b><small>${esc(b.desc)}</small></div>`;
+          }).join("")}
+        </div>
+      </div>
+      <h3 style="margin:16px 4px 8px">History</h3>
       ${list || `<div class="card muted">No workouts yet. Your completed sessions and walks will appear here.</div>`}`;
   }
 
@@ -416,6 +472,10 @@
           </select></div>
         <div class="row between"><label>Program start date</label>
           <input type="text" style="width:130px" value="${esc(state.startDate || "not started")}" disabled></div>
+        <label class="row between"><span>Sound effects</span>
+          <input type="checkbox" class="switch" data-field="sound" ${state.sound ? "checked" : ""}></label>
+        <label class="row between"><span>Vibration</span>
+          <input type="checkbox" class="switch" data-field="vibrate" ${state.vibrate ? "checked" : ""}></label>
       </div>
       <div class="card stack">
         <h3>Backup</h3>
@@ -430,6 +490,69 @@
   }
 
   // ---------- events ----------
+  function onTick(i, si) {
+    const cur = state.current;
+    const def = PROGRAM[cur.day].items[i];
+    const it = cur.items[i];
+    const s = it.sets[si];
+    const xpBefore = Game.sessionXP(cur, PROGRAM, stats.best);
+    const wasDone = isItemDone(it);
+    s.done = !s.done;
+    save();
+    render();
+
+    const btn = $(`.tick[data-i="${i}"][data-s="${si}"]`);
+    if (!s.done) { Game.sound("untick"); return; }
+
+    const r = btn.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    btn.classList.add("pop");
+    Game.burst(x, y, 10, 55);
+    Game.floatText(x, r.top - 4, `+${Game.sessionXP(cur, PROGRAM, stats.best) - xpBefore} XP`);
+    Game.sound("tick", si);
+    Game.buzz(25);
+
+    const weight = parseFloat(it.weight);
+    const best = stats.best[it.id];
+    if (best > 0 && weight > best && !prToasted.has(it.id)) {
+      prToasted.add(it.id);
+      Game.toast(`📈 <b>New PR!</b> ${esc(EXERCISES[it.id].name)} — ${weight} ${state.unit}`, "gold");
+      setTimeout(() => Game.sound("badge"), 250);
+    }
+
+    if (!wasDone && isItemDone(it)) {
+      const card = $(`[data-card="${i}"]`);
+      card.classList.add("just-done");
+      const cr = card.getBoundingClientRect();
+      setTimeout(() => {
+        Game.burst(cr.left + cr.width / 2, cr.top + cr.height / 2, 24, 140);
+        Game.sound("exercise");
+        Game.buzz([30, 40, 70]);
+      }, 120);
+      if (cur.items.every(isItemDone)) {
+        setTimeout(() => {
+          Game.toast("🎉 <b>All exercises done!</b> Tap Finish to claim your XP", "green");
+          Game.confetti(1500);
+        }, 400);
+      }
+    }
+    if (def.type !== "check" && !cur.items.every(isItemDone)) startRest();
+  }
+
+  function announceGains(before, after) {
+    if (after.lvl.level > before.lvl.level) {
+      Game.toast(`⬆️ <b>Level up!</b> You're now level ${after.lvl.level} — ${esc(after.lvl.title)}`, "gold");
+      Game.confetti(2000);
+    }
+    Game.BADGES.filter((b) => after.badges.includes(b.id) && !before.badges.includes(b.id))
+      .forEach((b, k) => setTimeout(() => {
+        Game.toast(`${b.icon} <b>Badge unlocked:</b> ${esc(b.name)}`, "gold");
+        Game.sound("badge");
+      }, 600 + k * 700));
+  }
+
+  $("#lvl-chip").addEventListener("click", () => { tab = "history"; render(); window.scrollTo(0, 0); });
+
   document.querySelector(".tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");
     if (!b) return;
@@ -447,15 +570,7 @@
       case "pick-day": state.nextDay = el.dataset.day; save(); render(); break;
       case "start": startWorkout(el.dataset.day); break;
       case "howto": showHowTo(el.dataset.ex); break;
-      case "tick": {
-        const it = cur.items[+el.dataset.i];
-        const s = it.sets[+el.dataset.s];
-        s.done = !s.done;
-        save();
-        render();
-        if (s.done && PROGRAM[cur.day].items[+el.dataset.i].type !== "check") startRest();
-        break;
-      }
+      case "tick": onTick(+el.dataset.i, +el.dataset.s); break;
       case "wstep": {
         const it = cur.items[+el.dataset.i];
         const step = state.unit === "kg" ? 1 : 2.5;
@@ -475,9 +590,16 @@
         const minutes = Math.round(parseFloat($("#walk-min").value));
         const km = parseFloat($("#walk-km").value);
         if (!(minutes > 0)) { alert("Enter how many minutes you walked."); break; }
+        const before = stats;
+        const r = el.getBoundingClientRect();
         state.walks.push({ date: new Date().toISOString(), minutes, km: km > 0 ? km : null });
         save();
         render();
+        Game.burst(r.left + r.width / 2, r.top + r.height / 2, 16, 80);
+        Game.floatText(r.left + r.width / 2, r.top, `+${minutes} XP`);
+        Game.sound("exercise");
+        Game.buzz([30, 40, 60]);
+        announceGains(before, stats);
         break;
       }
       case "del-walk":
@@ -503,6 +625,12 @@
     if (f === "restSeconds") { state.restSeconds = +el.value; save(); }
     else if (f === "unit") { state.unit = el.value; save(); }
     else if (f === "walkGoal") { state.walkGoal = +el.value; save(); }
+    else if (f === "sound" || f === "vibrate") {
+      state[f] = el.checked;
+      save();
+      Game.fx[f] = el.checked;
+      if (el.checked) { Game.sound("tick", 2); Game.buzz(40); }
+    }
     else if (f === "import" && el.files[0]) importData(el.files[0]);
   });
 

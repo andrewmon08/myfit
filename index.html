@@ -14,7 +14,11 @@
 <body>
   <header class="topbar">
     <h1>MyFit</h1>
-    <span id="week-badge" class="badge"></span>
+    <div class="row">
+      <span id="week-badge" class="badge"></span>
+      <button id="lvl-chip" class="lvl-chip" aria-label="Level">⭐ Lv 1</button>
+    </div>
+    <div class="xpbar hdr"><div id="hdr-xp"></div></div>
   </header>
 
   <main id="view"></main>
@@ -28,7 +32,7 @@
 
   <nav class="tabs">
     <button data-tab="today" class="active">🏋️<span>Workout</span></button>
-    <button data-tab="history">📅<span>History</span></button>
+    <button data-tab="history">🏆<span>Progress</span></button>
     <button data-tab="program">📋<span>Program</span></button>
     <button data-tab="settings">⚙️<span>Settings</span></button>
   </nav>
@@ -39,6 +43,7 @@
   </dialog>
 
   <script src="exercises.js"></script>
+  <script src="gamify.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

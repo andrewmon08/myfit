@@ -12,6 +12,7 @@ A personal strength & muscle tracker that installs on Android as an app (PWA). W
 - Weeks 1–2 ease-in (2 sets), then 3 sets
 - History, weekly count and week streak
 - Walkpad log (minutes + optional km) with a weekly walking goal
+- Gamified: XP & levels, 14 badges, personal-record alerts, and satisfying ticks (pop animation, particles, sound, vibration) with a confetti celebration when you finish. Sound/vibration can be turned off in Settings.
 - Backup export/import
 
 ## Put it on GitHub & your phone
