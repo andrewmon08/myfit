@@ -1,10 +1,11 @@
 // Bump CACHE when you change any app file so phones pick up the update.
-const CACHE = "myfit-v20";
+const CACHE = "myfit-v24";
 const ASSETS = [
   "./",
   "index.html",
   "styles.css",
   "pixel.css",
+  "boss-scenes.png",
   "fonts/press-start-2p.woff2",
   "fonts/pixelify-sans.woff2",
   "app.js",

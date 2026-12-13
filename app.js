@@ -50,50 +50,19 @@
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const todayISO = () => new Date().toISOString().slice(0, 10);
+  const localDate = (value = Date.now()) => {
+    if (typeof value === "string" && value.length === 10) return value;
+    const d = new Date(value);
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+  };
   const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 
   function weekNumber() {
     if (!state.startDate) return 1;
-    const diff = Date.now() - new Date(state.startDate).getTime();
-    return Math.max(1, Math.floor(diff / (7 * 864e5)) + 1);
+    return Math.max(1, Game.weeksSince(Game.trainingStart(state)) + 1);
   }
   // Ease in: 2 sets for the first 2 weeks, then 3 sets.
   const setsForWeek = () => (weekNumber() <= 2 ? 2 : 3);
-
-  function startOfWeek(d = new Date()) {
-    const x = new Date(d);
-    const day = (x.getDay() + 6) % 7; // Monday = 0
-    x.setHours(0, 0, 0, 0);
-    x.setDate(x.getDate() - day);
-    return x;
-  }
-  function workoutsThisWeek() {
-    const s = startOfWeek().getTime();
-    return state.history.filter((h) => new Date(h.date).getTime() >= s).length;
-  }
-  function walkMinutesThisWeek() {
-    const s = startOfWeek().getTime();
-    return state.walks.filter((w) => new Date(w.date).getTime() >= s).reduce((t, w) => t + (+w.minutes || 0), 0);
-  }
-  // Consecutive weeks (ending this or last week) with at least 2 workouts.
-  function weekStreak() {
-    let streak = 0;
-    let wk = startOfWeek();
-    const countIn = (start) => {
-      const end = start.getTime() + 7 * 864e5;
-      return state.history.filter((h) => {
-        const t = new Date(h.date).getTime();
-        return t >= start.getTime() && t < end;
-      }).length;
-    };
-    if (countIn(wk) < 2) wk = new Date(wk.getTime() - 7 * 864e5);
-    while (countIn(wk) >= 2) {
-      streak++;
-      wk = new Date(wk.getTime() - 7 * 864e5);
-    }
-    return streak;
-  }
 
   function targetText(item, sets) {
     if (item.type === "check") return "Tick when done";
@@ -125,7 +94,7 @@
 
   // ---------- workout flow ----------
   function startWorkout(day) {
-    if (!state.startDate) state.startDate = todayISO();
+    if (!state.startDate) state.startDate = new Date().toISOString();
     const sets = setsForWeek();
     state.current = {
       day,
@@ -247,7 +216,7 @@
     }
     Game.fx.sound = state.sound;
     Game.fx.vibrate = state.vibrate;
-    $("#week-badge").textContent = state.startDate ? `Week ${week} · ${workoutsThisWeek()}/3` : "Let's start!";
+    $("#week-badge").textContent = state.startDate ? `Week ${week} · ${stats.weekWorkouts}/3` : "Let's start!";
     $("#lvl-chip").textContent = `⭐ Lv ${stats.lvl.level}`;
     $("#hdr-xp").style.width = (stats.lvl.into / stats.lvl.need) * 100 + "%";
     document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
@@ -261,7 +230,7 @@
   }
 
   function playerCard() {
-    return RPG.heroCard(stats, bar, weekStreak());
+    return RPG.heroCard(stats, bar, stats.streak);
   }
 
   function startView() {
@@ -285,15 +254,15 @@
         <button class="btn wide pulse" data-action="start" data-day="${day}">Start workout</button>
       </div>
       <div class="card">
-        <h3>This week</h3>
-        ${bar("week", (workoutsThisWeek() / 3) * 100)}
-        <p class="muted">${workoutsThisWeek()} of 3 workouts. Rest at least 1 day between sessions (e.g. Mon / Wed / Fri).</p>
+        <h3>This week (Sun-Sat)</h3>
+        ${bar("week", (stats.weekWorkouts / 3) * 100)}
+        <p class="muted">${stats.weekWorkouts} of 3 workouts. Rest at least 1 day between sessions (e.g. Mon / Wed / Fri).</p>
       </div>
       ${walkCard()}`;
   }
 
   function walkCard() {
-    const mins = walkMinutesThisWeek();
+    const mins = stats.weekMinutes;
     return `<div class="card stack">
         <h3>🚶 Walkpad</h3>
         ${bar("walk", (mins / state.walkGoal) * 100)}
@@ -413,7 +382,7 @@
           <div class="stat"><strong>${stats.prs}</strong><span>PRs</span></div>
           <div class="stat"><strong>${stats.xp}</strong><span>Total XP</span></div>
         </div>
-        <p class="muted" style="margin-bottom:0">🚶 ${walkMinutesThisWeek()} / ${state.walkGoal} walking minutes this week · best streak ${stats.bestStreak} wk</p>
+        <p class="muted" style="margin-bottom:0">🚶 ${stats.weekMinutes} / ${state.walkGoal} walking minutes this week · best streak ${stats.bestStreak} wk</p>
       </div>
       <div class="card">
         <h3>Badges <span class="muted">${stats.badges.length}/${Game.BADGES.length}</span></h3>
@@ -473,7 +442,7 @@
             ${[60, 90, 120, 150, 200, 300].map((m) => `<option value="${m}" ${m === state.walkGoal ? "selected" : ""}>${m} min</option>`).join("")}
           </select></div>
         <div class="row between"><label>Program start date</label>
-          <input type="text" style="width:130px" value="${esc(state.startDate || "not started")}" disabled></div>
+          <input type="text" style="width:130px" value="${esc(state.startDate ? localDate(Game.trainingStart(state)) : "not started")}" disabled></div>
         <label class="row between"><span>Sound effects</span>
           <input type="checkbox" class="switch" data-field="sound" ${state.sound ? "checked" : ""}></label>
         <label class="row between"><span>Vibration</span>
@@ -661,7 +630,7 @@
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `myfit-backup-${todayISO()}.json`;
+    a.download = `myfit-backup-${localDate()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

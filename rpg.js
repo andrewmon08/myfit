@@ -3,7 +3,7 @@
 (() => {
   "use strict";
 
-  const WEEK = 7 * 864e5;
+  const { weekKey, weeksSince } = Game;
   const DMG = { finish: 50, warmup: 25, walkMin: 2 };
   const BOSS_XP = 150;
   // Bosses defeated needed for each armour tier (see Sprites.GEAR).
@@ -27,12 +27,6 @@
   const GOLD = { common: [10, 20], rare: [25, 45], epic: [60, 100] };
   const ITEM_CHANCE = { common: 0.3, rare: 0.65, epic: 1 };
 
-  function weekKey(d) {
-    const x = new Date(d);
-    x.setHours(0, 0, 0, 0);
-    x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-    return x.getTime();
-  }
 
   // Deterministic RNG so a workout always gives the same loot.
   function rng(seedStr) {
@@ -102,15 +96,13 @@
   }
 
   function compute(state) {
-    // Starting Fri–Sun? The first boss stays until the end of next week.
-    const s0 = new Date(state.startDate || Date.now());
-    s0.setDate(s0.getDate() + 3);
-    const start = weekKey(s0);
-    const wiOf = (d) => Math.max(0, Math.round((weekKey(d) - start) / WEEK));
+    const start = weekKey(Game.trainingStart(state) || state.walks[0]?.date || Date.now());
+    const wiOf = (d) => Math.max(0, weeksSince(start, d));
     const curWi = wiOf(Date.now());
-    // Hardcore (1 life) applies from the first full week after it was switched on.
-    const hcFrom = state.hardcoreFrom ? weekKey(new Date(state.hardcoreFrom).getTime() + 3 * 864e5) : Infinity;
-    const isHardcore = (wi) => start + wi * WEEK >= hcFrom;
+    // Late starters (Thu-Sat) get a practice period until Sunday.
+    const enabled = new Date(state.hardcoreFrom);
+    const hcFrom = state.hardcoreFrom ? weekKey(enabled, enabled.getDay() >= 4 ? 1 : 0) : Infinity;
+    const isHardcore = (wi) => weekKey(start, wi) >= hcFrom;
 
     const events = [];
     state.history.forEach((h, idx) => events.push({ date: h.date, dmg: workoutDamage(h), idx }));
@@ -162,7 +154,7 @@
       }
       if (wi === curWi) curDealt = dealt;
       else if (dealt < boss.hp && isHardcore(wi)) {
-        deaths.push({ wi, boss, at: start + (wi + 1) * WEEK, kills: run.defeated.length, gold: run.gold,
+        deaths.push({ wi, boss, at: weekKey(start, wi + 1), kills: run.defeated.length, gold: run.gold,
           items: Object.keys(run.items).length, tier: tierFor(run.defeated.length) });
         runStart = wi + 1;
         run = freshRun();
@@ -174,9 +166,7 @@
     const boss = bossFor(curWi - runStart);
     const live = liveDamage(state.current);
     const dmg = curDealt + live;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const daysLeft = Math.round((start + (curWi + 1) * WEEK - today) / 86400000);
+    const daysLeft = 7 - new Date().getDay();
     const activeWeeks = Object.values(run.workoutsByWeek).filter((n) => n >= 2).length;
 
     return {
@@ -242,7 +232,7 @@
       <div class="hbar"><div style="width:${Math.min(100, (r.stats[k] / 50) * 100)}%"></div></div><b>${r.stats[k]}</b></div>`;
     return `<div class="card hero-card">
       <div class="row hero-top">
-        <div class="scene"><img class="spr hero-spr" src="${Sprites.hero(r.tier)}" alt="Your hero"></div>
+        <div class="scene" data-scene="${r.week.boss.index}"><img class="spr hero-spr" src="${Sprites.hero(r.tier)}" alt="Your hero"></div>
         <div class="hero-info">
           <div class="lvl-num">Lv ${s.lvl.level}</div>
           <div class="muted">${esc(s.lvl.title)}</div>
@@ -269,7 +259,7 @@
     return `<div class="card boss-card ${w.down ? "defeated" : ""}">
       <div class="row between"><h3>${w.boss.raid ? "🐲 RAID BOSS" : "⚔️ Weekly Boss"}</h3>
         <span class="muted">${w.down ? "Defeated!" : `${w.daysLeft} day${w.daysLeft > 1 ? "s" : ""} left`}</span></div>
-      <div class="battle">
+      <div class="battle" data-scene="${w.boss.index}">
         <img class="spr hero-mini" src="${Sprites.hero(s.rpg.tier)}" alt="">
         <span class="vs">VS</span>
         <img class="spr boss-spr" src="${Sprites.boss(w.boss.index)}" alt="${esc(w.boss.name)}">
@@ -277,10 +267,10 @@
       <div class="row between"><b class="boss-name">${esc(w.boss.name)}</b><span class="muted">${w.left} / ${w.hp} HP</span></div>
       ${bar("bosshp", pct, "progress hp")}
       ${w.down ? "" : w.hardcore
-        ? `<p class="hc-warn ${w.daysLeft <= 2 ? "urgent" : ""}">💀 ${w.daysLeft <= 1 ? "LAST DAY! " : ""}If ${esc(w.boss.name)} survives until Sunday night, your hero dies and restarts at Lv 1.</p>`
-        : `<p class="hc-warn safe">🛡️ Practice week — 1-life hardcore starts next Monday.</p>`}
+        ? `<p class="hc-warn ${w.daysLeft <= 2 ? "urgent" : ""}">💀 ${w.daysLeft <= 1 ? "LAST DAY! " : ""}If ${esc(w.boss.name)} is still standing when Sunday begins, your hero dies and restarts at Lv 1.</p>`
+        : `<p class="hc-warn safe">🛡️ Practice week — 1-life hardcore starts next Sunday.</p>`}
       <p class="muted" style="margin:6px 0 0">${w.down
-        ? "Victory! New boss arrives Monday."
+        ? "Victory! New boss arrives Sunday."
         : "Every set you tick hits the boss (heavier = more damage). Walking deals 2 dmg/min."} Defeat bosses for epic chests, +${BOSS_XP} XP and armour upgrades.</p>
     </div>`;
   }
@@ -309,7 +299,7 @@
       ${r.deaths.length ? `<h3 style="margin-top:16px">💀 Fallen heroes: ${r.deaths.length}</h3>
         <div class="graveyard">${r.deaths.slice().reverse().map((d) => `<div class="grave-row">
           <img class="spr boss-trophy" src="${Sprites.boss(d.boss.index)}" alt="">
-          <span>Lv ${d.level} hero · slain by <b>${esc(d.boss.name)}</b><br><small class="muted">week ending ${new Date(d.at - 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</small></span>
+          <span>Lv ${d.level} hero · slain by <b>${esc(d.boss.name)}</b><br><small class="muted">week ending ${new Date(d.at - 1).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</small></span>
         </div>`).join("")}</div>` : ""}
     </div>`;
   }

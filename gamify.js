@@ -17,12 +17,28 @@
     return { level, into: rest, need: xpToNext(level), title: TITLES[Math.min(level - 1, TITLES.length - 1)] };
   }
 
-  const WEEK = 7 * 864e5;
-  function weekKey(iso) {
-    const d = new Date(iso);
+  // Local Sunday midnight. Calendar arithmetic keeps midnight across DST.
+  function weekKey(value = Date.now(), offset = 0) {
+    const d = new Date(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? value + "T00:00:00" : value);
+    d.setDate(d.getDate() - d.getDay() + 7 * offset);
     d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     return d.getTime();
+  }
+
+  function trainingStart(state) {
+    // Older saves used the UTC date. Recover the local day when the first
+    // session timestamp matches that UTC date without rewriting the log.
+    const first = state.history[0]?.date || state.current?.startedAt;
+    if (first && typeof state.startDate === "string" && state.startDate.length === 10) {
+      const d = new Date(first);
+      if (Number.isFinite(d.getTime()) && d.toISOString().startsWith(state.startDate)) return d;
+    }
+    return state.startDate;
+  }
+
+  function weeksSince(start, value = Date.now()) {
+    return Math.round((weekKey(value) - weekKey(start)) / (7 * 864e5));
   }
 
   // Walk the history once, computing XP, PRs and stats used by badges.
@@ -59,11 +75,21 @@
     let run = 0, prev = null;
     for (const k of keys) {
       if (weeks[k] < 2) { run = 0; prev = k; continue; }
-      run = prev !== null && weeks[prev] >= 2 && Math.round((k - prev) / WEEK) === 1 ? run + 1 : 1;
+      run = prev !== null && weeks[prev] >= 2 && weekKey(prev, 1) === k ? run + 1 : 1;
       bestStreak = Math.max(bestStreak, run);
       prev = k;
     }
+    const current = weekKey();
+    let cursor = weeks[current] >= 2 ? current : weekKey(current, -1);
+    let streak = 0;
+    while (weeks[cursor] >= 2) {
+      streak++;
+      cursor = weekKey(cursor, -1);
+    }
     const s = {
+      weekWorkouts: weeks[current] || 0,
+      weekMinutes: walkWeeks[current] || 0,
+      streak,
       xp, prs, perfect, best,
       workouts: state.history.length,
       maxWeek: Math.max(0, ...Object.values(weeks)),
@@ -291,5 +317,5 @@
     });
   }
 
-  window.Game = { XP, BADGES, computeStats, sessionXP, levelFromXP, fx, burst, floatText, toast, confetti, sound, buzz, celebrate };
+  window.Game = { trainingStart, weekKey, weeksSince, XP, BADGES, computeStats, sessionXP, levelFromXP, fx, burst, floatText, toast, confetti, sound, buzz, celebrate };
 })();
