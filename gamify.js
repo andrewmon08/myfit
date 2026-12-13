@@ -111,7 +111,7 @@
   // ---------- effects ----------
   const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fx = { sound: true, vibrate: true };
-  const COLORS = ["#38b764", "#41a6f6", "#ffcd75", "#ef7d57", "#b13e53", "#a7f070", "#73eff7"];
+  const COLORS = ["#4fd16a", "#5cc8ff", "#ffc93c", "#ff9a3c", "#e5404f", "#fff6dc", "#b48cff"];
 
   function layer() {
     let el = document.getElementById("fx-layer");
