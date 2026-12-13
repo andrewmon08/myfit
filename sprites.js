@@ -126,7 +126,7 @@
   };
 
   const cache = {};
-  function draw(rows, pal, scale) {
+  function paint(rows, pal, scale) {
     const c = document.createElement("canvas");
     c.width = rows[0].length * scale;
     c.height = rows.length * scale;
@@ -139,7 +139,10 @@
         ctx.fillRect(x * scale, y * scale, scale, scale);
       }
     });
-    return c.toDataURL();
+    return c;
+  }
+  function draw(rows, pal, scale) {
+    return paint(rows, pal, scale).toDataURL();
   }
   function url(key, make) {
     if (!cache[key]) cache[key] = make();
@@ -161,5 +164,57 @@
   const chest = (tier, open) => url("chest" + tier + open, () => draw(open ? CHEST_OPEN : CHEST, { ...BASE, ...CHESTS[tier] }, S));
   const coin = () => url("coin", () => draw(COIN, BASE, S));
 
-  window.Sprites = { hero, boss, chest, coin, GEAR, BOSSES };
+  // Echo's ten silhouettes use a shared 16px grid, displayed at 32px.
+  const ECHO = [
+    { name: "Mystic Egg", colors: "b398ff 7750ba ffd879 fef7cc",
+      pixels: "................ ................ ................ .......kkk...... ......kaask..... .....kawaaak.... .....kwaagak.... ....kaaagggk.... ....kbaagask.... ....kbagaaak.... .....kbbgbk..... ......kkkk...... ................ ................ ................ ................" },
+    { name: "Hatchling", colors: "72e2c2 279e99 ffc771 fff5ce",
+      pixels: "................ ................ .....k...k...... ....kgkkkgk..... ....kaaaaabk.... ...kaawaaaaak... ...kaaeaaaekk... ...kbaeraaeak... ....ksassask.... ....kssasssk.... ....kbbsbbbk.... .....kbbbbk..... ......kkkk...... ................ ................ ................" },
+    { name: "Baby Wyrm", colors: "62dcb1 228b85 ffcc69 fff7c1",
+      pixels: "................ .......k...k.... ......kak.kak... ......kabbaa.... .....kaaawaak... .....kaaaaaaak.. .....kaaaaeaaak. .....kbaaaeaaak. ......kbrrassssk .k...kakbbssssk. .kkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Wingling", colors: "58cfd4 3478ab ffba62 fff3c2",
+      pixels: "................ ......k....k.... ......kgkkkgk... kk....kaabaaau.. kakkkkaaawaak... kbaakkaaaaaaak.. .kbaakaaaaeaaak. ..kkbkbaaaeaaak. ....u.kbrrassssk .k...kakbbssssk. .kkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Ember Drake", colors: "ff6947 b02b43 ffd049 fff1ad",
+      pixels: "................ ......k....k.... ......kgkkkgk... kk....kaabaaau.. kakkkkaaawaak... kbaakkaaaaaaak.. .kgaakaaaaeaaak. ugakbkbaaaeaaak. gag.u.kbrrassssk ugk..kakbbssssk. .kkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Frost Drake", colors: "89edff 3b84d4 cdfcff ffffff",
+      pixels: "................ .......k...k.... ......ksk.ksk... kk...ksgkkgsk... kakkkkkaabaak... kbaakkaaaaaaak.. .kbaakaaaaeaaak. ..kkbkbaaaeaaak. us..u.kbrrassssk sgs..kakbbssssk. ugkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Storm Drake", colors: "ffda42 d47127 82f6ff fffcd8",
+      pixels: "................ .......kk...kk.. ......kgk..kgk.. kk...kgakkkgk... kakkkkkaabaaa... kbaakkaaaaaaak.. .kgaakaaaaeaaak. uggkbkbaaaeaaak. ggu.u.kbrrassssk ugg..kakbbssssk. ugkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Shadow Drake", colors: "8560be 423365 e793ff d3acff",
+      pixels: "................ k....k.....k.... kk...kgk..kgk... kgkk..kggkaaak.. kbagkkkaabaaa... .kbaakaaaaaaak.. kkbbakaaaaeaaak. ..gkbkbaaaeaaak. ugb.kkkbrrassssk ggb..kakbbssssk. ugkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Celestial Drake", colors: "fff5db a6beda ffb731 fffef6",
+      pixels: "......ugggggu... k....kguuu.kgu.. kk...kggggggk... kgkk..kggkaaak.. kbagkkkaabaaa... .kbaakaaaaaaak.. kkbbakaaaaeaaak. .gkkbkbaaaeaaak. gsg.kkkbrrassssk ug...kakbbssssk. .kkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" },
+    { name: "Ancient Dragon", colors: "5dd6bd 226080 ffb537 fff0ab",
+      pixels: "..ug..u......u.. k.ggkkgk.k..kgk. kkkgk.kgkgkkgk.. kgkkg.kggsgggk.. kbagkkakaaaak... .kbaakaaaaaaak.. kkbbakaaaaeaaak. .gkkbkbaaaeaaak. gsg.kkkbrrassssk ug...kakbbssssk. .kkkkaaskkkkk... ..kbaaassk...... ...kbbkaak...... ....kkkak....... .......kk....... ................" }
+  ];
+
+  function echo(cycle) {
+    if (!Number.isSafeInteger(cycle) || cycle < 1) return null;
+    const index = (cycle - 1) % ECHO.length;
+    const stage = ECHO[index];
+    const rebirth = Math.floor((cycle - 1) / ECHO.length);
+    const src = url("echo-" + index, () => {
+      const [a, b, g, s] = stage.colors.split(" ").map((hex) => "#" + hex);
+      const palette = { a, b, g, s, k: "#1c122b", u: "#201329", w: "#ffffff",
+        e: index === 7 ? "#ff8efa" : "#211628", r: "#ff9c80" };
+      const tile = paint(stage.pixels.split(" "), palette, 1);
+      // One pixel of padding around the sprite keeps the white stroke intact.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 34;
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      for (let x = 0; x <= 2; x++) {
+        for (let y = 0; y <= 2; y++) ctx.drawImage(tile, x, y, 32, 32);
+      }
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 34, 34);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(tile, 1, 1, 32, 32);
+      return canvas.toDataURL();
+    });
+    return { src, name: stage.name, stage: index + 1, rebirth };
+  }
+
+  window.Sprites = { echo, hero, boss, chest, coin, GEAR, BOSSES };
 })();

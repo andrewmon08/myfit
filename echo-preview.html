@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Echo preview | MyFit</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="pixel.css">
+  <style>
+    body { padding: 0; }
+    main { max-width: 530px; padding-top: 22px; }
+    .controls { display: grid; gap: 12px; }
+    .picker { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; }
+    .picker button { padding: 10px; }
+    .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+    .fields select { width: 100%; min-width: 0; margin-top: 4px; font-size: 16px; }
+    #stage { color: var(--gold); font-size: 20px; text-align: center; }
+    #cycle { width: 100%; accent-color: var(--accent); margin: 0; }
+    .controls p { margin: 0; }
+    .paused .spr { animation-play-state: paused !important; }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card controls">
+    <div class="row between"><h2>Echo preview</h2><button type="button" class="chip" id="motion">Pause motion</button></div>
+    <div class="picker">
+      <button class="btn" id="prev" aria-label="Previous cycle">&lt;</button>
+      <output id="stage" for="cycle" aria-live="polite"></output>
+      <button class="btn" id="next" aria-label="Next cycle">&gt;</button>
+    </div>
+    <input type="range" min="0" max="60" value="20" id="cycle" aria-label="Highest cycle">
+    <div class="fields">
+      <label>Boss<select id="boss"></select></label>
+      <label>Outfit<select id="gear"></select></label>
+    </div>
+    <p class="muted">Sample data only. Tap Echo for details. Your saved progress stays untouched.</p>
+  </section>
+  <div id="cards"></div>
+</main>
+<script src="exercises.js"></script>
+<script src="gamify.js"></script>
+<script src="sprites.js"></script>
+<script src="rpg.js"></script>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const cycle = byId("cycle");
+  const boss = byId("boss");
+  const gear = byId("gear");
+  Sprites.BOSSES.forEach((b, i) => boss.add(new Option(b.name, i)));
+  Sprites.GEAR.forEach((g, i) => gear.add(new Option(g.name, i)));
+  function bar(key, pct, cls = "progress") {
+    return `<div class="${cls}"><div style="width:${pct}%"></div></div>`;
+  }
+  function render() {
+    const best = cycle.valueAsNumber;
+    const pet = Sprites.echo(best);
+    byId("stage").textContent = pet
+      ? ["NG+" + best, pet.name, pet.rebirth ? "\u2605" + pet.rebirth : ""].filter(Boolean).join(" ")
+      : "NG - Solo hero";
+    byId("prev").disabled = best === 0;
+    byId("next").disabled = best === Number(cycle.max);
+    const s = Game.computeStats({ history: [], walks: [], walkGoal: 150, bestCycle: best });
+    const r = s.rpg;
+    r.tier = gear.selectedIndex;
+    r.gear = Sprites.GEAR[r.tier];
+    r.nextGearAt = RPG.GEAR_AT[r.tier + 1];
+    const opponent = RPG.bossFor(best * Sprites.BOSSES.length + boss.selectedIndex);
+    Object.assign(r.week, { boss: opponent, hp: opponent.hp, left: opponent.hp,
+      goals: RPG.weeklyGoals(opponent), hardcore: true });
+    byId("cards").innerHTML = RPG.heroCard(s, bar, 0) + RPG.bossCard(s, bar);
+  }
+  cycle.oninput = boss.onchange = gear.onchange = render;
+  byId("prev").onclick = () => { cycle.stepDown(); render(); };
+  byId("next").onclick = () => { cycle.stepUp(); render(); };
+  byId("motion").onclick = (e) => {
+    const paused = document.body.classList.toggle("paused");
+    e.target.textContent = paused ? "Resume motion" : "Pause motion";
+  };
+  render();
+</script>
+</body>
+</html>

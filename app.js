@@ -17,6 +17,7 @@
     sound: true,
     vibrate: true,
     hardcoreFrom: null,
+    bestCycle: 0,
     deathsSeen: 0
   });
 
@@ -98,6 +99,7 @@
     const sets = setsForWeek();
     state.current = {
       day,
+      plannedSets: sets,
       startedAt: Date.now(),
       items: PROGRAM[day].items.map((item) => {
         const last = lastPerformance(item.id);
@@ -123,6 +125,8 @@
     const durationMin = Math.round((Date.now() - cur.startedAt) / 60000);
     state.history.push({
       day: cur.day,
+      plannedSets: cur.plannedSets || cur.items[1].sets.length,
+      unit: state.unit,
       date: new Date().toISOString(),
       durationMin,
       items: cur.items.map((it, i) => {
@@ -207,6 +211,10 @@
     const week = weekNumber();
     if (!state.hardcoreFrom) { state.hardcoreFrom = Date.now(); save(); }
     stats = Game.computeStats(state);
+    if (stats.rpg.bestCycle !== state.bestCycle) {
+      state.bestCycle = stats.rpg.bestCycle;
+      save();
+    }
     const deaths = stats.rpg.deaths.length;
     if (deaths > state.deathsSeen) {
       const fresh = stats.rpg.deaths.slice(state.deathsSeen);
@@ -570,6 +578,7 @@
         save();
         const input = $(`input[data-field="weight"][data-i="${el.dataset.i}"]`);
         if (input) input.value = it.weight;
+        refreshSessionBoss();
         break;
       }
       case "finish": finishWorkout(); break;
@@ -604,11 +613,22 @@
     }
   });
 
+  // Recalculate ticked sets without replacing the active input.
+  function refreshSessionBoss() {
+    const boss = $(".sess-boss");
+    if (!boss || !state.current) return;
+    stats = Game.computeStats(state);
+    boss.outerHTML = RPG.sessionBoss(stats, bar);
+    const progress = $(".sess-boss [data-pct]");
+    progress.style.width = progress.dataset.pct + "%";
+  }
+
   $("#view").addEventListener("input", (e) => {
     const el = e.target;
     const f = el.dataset.field;
     if (f === "weight") { state.current.items[+el.dataset.i].weight = el.value; save(); }
     else if (f === "reps") { state.current.items[+el.dataset.i].sets[+el.dataset.s].reps = el.value; save(); }
+    if (f === "weight" || f === "reps") refreshSessionBoss();
   });
 
   $("#view").addEventListener("change", (e) => {
