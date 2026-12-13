@@ -13,6 +13,7 @@ A personal strength & muscle tracker that installs on Android as an app (PWA). W
 - History, weekly count and week streak
 - Walkpad log (minutes + optional km) with a weekly walking goal
 - Gamified: XP & levels, 14 badges, personal-record alerts, and satisfying ticks (pop animation, particles, sound, vibration) with a confetti celebration when you finish. Sound/vibration can be turned off in Settings.
+- Retro pixel-game look (`pixel.css`): 8-bit fonts bundled in `fonts/` (Press Start 2P and VT323, SIL Open Font License), chunky pixel borders, HP-style progress bars, CRT scanlines and chiptune sounds. Delete the `pixel.css` line in `index.html` to go back to the plain theme.
 - Backup export/import
 
 ## Put it on GitHub & your phone

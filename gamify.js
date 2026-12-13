@@ -111,7 +111,7 @@
   // ---------- effects ----------
   const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fx = { sound: true, vibrate: true };
-  const COLORS = ["#22c55e", "#38bdf8", "#f59e0b", "#f472b6", "#a78bfa", "#facc15"];
+  const COLORS = ["#38b764", "#41a6f6", "#ffcd75", "#ef7d57", "#b13e53", "#a7f070", "#73eff7"];
 
   function layer() {
     let el = document.getElementById("fx-layer");
@@ -179,27 +179,21 @@
     const pieces = Array.from({ length: 140 }, () => ({
       x: Math.random() * innerWidth,
       y: -20 - Math.random() * innerHeight * 0.5,
-      w: 6 + Math.random() * 6,
-      h: 8 + Math.random() * 8,
+      s: 6 + 2 * Math.floor(Math.random() * 3),
       vy: 2 + Math.random() * 3,
       vx: -1.5 + Math.random() * 3,
-      r: Math.random() * Math.PI,
-      vr: -0.2 + Math.random() * 0.4,
       color: COLORS[Math.floor(Math.random() * COLORS.length)]
     }));
     const start = performance.now();
+    const snap = (v) => Math.round(v / 4) * 4; // chunky pixel-grid movement
     (function frame(now) {
       const t = now - start;
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       ctx.globalAlpha = t > duration - 600 ? Math.max(0, (duration - t) / 600) : 1;
       for (const p of pieces) {
-        p.x += p.vx; p.y += p.vy; p.r += p.vr; p.vy += 0.03;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.r);
+        p.x += p.vx; p.y += p.vy; p.vy += 0.03;
         ctx.fillStyle = p.color;
-        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        ctx.restore();
+        ctx.fillRect(snap(p.x), snap(p.y), p.s, p.s);
       }
       if (t < duration) requestAnimationFrame(frame);
       else c.remove();
@@ -226,15 +220,21 @@
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       if (audio.state === "suspended") audio.resume();
+      // 8-bit chiptune: square/triangle waves, short notes.
       const scale = [523.25, 659.25, 783.99, 1046.5];
-      if (kind === "tick") tone(scale[Math.min(step, 3)], 0, 0.18, "triangle");
-      else if (kind === "untick") tone(330, 0, 0.1, "sine", 0.08);
-      else if (kind === "exercise") scale.forEach((f, i) => tone(f, i * 0.07, 0.22, "triangle"));
+      if (kind === "tick") {
+        // "coin" blip, pitched up per set
+        const f = scale[Math.min(step, 3)];
+        tone(f * 1.5, 0, 0.06, "square", 0.06);
+        tone(f * 2, 0.06, 0.16, "square", 0.06);
+      } else if (kind === "untick") tone(196, 0, 0.12, "square", 0.05);
+      else if (kind === "exercise") scale.forEach((f, i) => tone(f, i * 0.06, 0.1, "square", 0.06));
       else if (kind === "finish") {
-        [523.25, 659.25, 783.99].forEach((f, i) => tone(f, i * 0.12, 0.25, "square", 0.08));
-        tone(1046.5, 0.4, 0.6, "square", 0.1);
-        tone(783.99, 0.4, 0.6, "triangle", 0.1);
-      } else if (kind === "badge") [880, 1174.66, 1760].forEach((f, i) => tone(f, i * 0.09, 0.3, "sine", 0.12));
+        // power-up fanfare
+        [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.09, 0.12, "square", 0.06));
+        tone(1046.5, 0.5, 0.5, "square", 0.07);
+        tone(523.25, 0.5, 0.5, "triangle", 0.12);
+      } else if (kind === "badge") [987.77, 1318.5, 1975.5].forEach((f, i) => tone(f, i * 0.08, 0.14, "square", 0.06));
     } catch { /* audio unavailable */ }
   }
 
