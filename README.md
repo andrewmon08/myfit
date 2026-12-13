@@ -12,7 +12,8 @@ A personal strength & muscle tracker that installs on Android as an app (PWA). W
 - Weeks 1–2 ease-in (2 sets), then 3 sets
 - History, weekly count and week streak
 - Walkpad log (minutes + optional km) with a weekly walking goal
-- Gamified: XP & levels, 14 badges, personal-record alerts, and satisfying ticks (pop animation, particles, sound, vibration) with a confetti celebration when you finish. Sound/vibration can be turned off in Settings.
+- Gamified: XP & levels, 17 badges, personal-record alerts, and satisfying ticks (pop animation, particles, sound, vibration) with a confetti celebration when you finish. Sound/vibration can be turned off in Settings.
+- RPG mode (Kairosoft-style pixel art): a pixel hero whose STR/END/VIT/CORE stats grow with your training, a weekly boss you damage with every set and walk, loot chests after each workout, and armour upgrades for defeating bosses.
 - Modern pixel-art look inspired by Shovel Knight (`pixel.css`): pixel fonts bundled in `fonts/` (Press Start 2P and Pixelify Sans, SIL Open Font License), framed navy panels with gold trim, glossy gauge bars and chiptune sounds. Delete the `pixel.css` line in `index.html` to go back to the plain theme.
 - Backup export/import
 

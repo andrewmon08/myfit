@@ -172,7 +172,7 @@
     render();
     window.scrollTo(0, 0);
     const after = Game.computeStats(state);
-    Game.celebrate({ before, after, durationMin, prCount: after.prs - before.prs });
+    Game.celebrate({ before, after, durationMin, prCount: after.prs - before.prs, extra: RPG.celebrateExtra(after) });
   }
 
   function cancelWorkout() {
@@ -251,18 +251,7 @@
   }
 
   function playerCard() {
-    const streak = weekStreak();
-    return `<div class="card player">
-        <div class="row between">
-          <div><div class="lvl-num">Level ${stats.lvl.level}</div><div class="muted">${esc(stats.lvl.title)}</div></div>
-          <div class="row">
-            <div class="mini-stat">${streak ? "🔥" : "🌱"}<b>${streak}</b><span>wk streak</span></div>
-            <div class="mini-stat">🏅<b>${stats.badges.length}</b><span>badges</span></div>
-          </div>
-        </div>
-        ${bar("lvl", (stats.lvl.into / stats.lvl.need) * 100, "xpbar big")}
-        <p class="muted" style="margin:6px 0 0">${stats.lvl.into} / ${stats.lvl.need} XP to level ${stats.lvl.level + 1}</p>
-      </div>`;
+    return RPG.heroCard(stats, bar, weekStreak());
   }
 
   function startView() {
@@ -270,6 +259,7 @@
     const p = PROGRAM[day];
     return `
       ${playerCard()}
+      ${RPG.bossCard(stats, bar)}
       <div class="card stack">
         <p class="muted">Next up</p>
         <h2>${esc(p.title)}</h2>
@@ -371,6 +361,7 @@
         <div class="row between"><h2>${esc(p.title)}</h2><span class="xp-pill">+${Game.sessionXP(cur, PROGRAM, stats.best)} XP</span></div>
         ${bar("session", (done / cur.items.length) * 100)}
         <p class="muted">${done}/${cur.items.length} exercises · rest ${state.restSeconds}s · blank reps = top of range</p>
+        ${RPG.sessionBoss(stats, bar)}
       </div>
       ${cards}
       <button class="btn wide ${allDone ? "pulse glow" : ""}" data-action="finish">${allDone ? "🏆 Finish & claim XP" : "Finish workout"}</button>
@@ -405,6 +396,7 @@
       .map((e) => e.html).join("");
     return `
       ${playerCard()}
+      ${RPG.inventoryCard(stats)}
       <div class="card">
         <div class="stats">
           <div class="stat"><strong>${total}</strong><span>Workouts</span></div>
@@ -496,6 +488,7 @@
     const it = cur.items[i];
     const s = it.sets[si];
     const xpBefore = Game.sessionXP(cur, PROGRAM, stats.best);
+    const bossBefore = stats.rpg.week;
     const wasDone = isItemDone(it);
     s.done = !s.done;
     save();
@@ -511,6 +504,7 @@
     Game.floatText(x, r.top - 4, `+${Game.sessionXP(cur, PROGRAM, stats.best) - xpBefore} XP`);
     Game.sound("tick", si);
     Game.buzz(25);
+    hitBoss(stats.rpg.week.dmg - bossBefore.dmg, bossBefore, stats.rpg.week, "Finish your workout to claim the epic chest");
 
     const weight = parseFloat(it.weight);
     const best = stats.best[it.id];
@@ -537,6 +531,24 @@
       }
     }
     if (def.type !== "check" && !cur.items.every(isItemDone)) startRest();
+  }
+
+  // Boss takes damage: shake its sprite and float the damage number.
+  function hitBoss(dmg, before, after, claimMsg) {
+    const img = $(".boss-tiny, .boss-spr");
+    if (!img || dmg <= 0 || before.down) return;
+    const r = img.getBoundingClientRect();
+    img.classList.add("hit");
+    setTimeout(() => Game.floatText(r.left + r.width / 2, r.top, `-${dmg}`, "dmg"), 120);
+    setTimeout(() => Game.sound("hit"), 90);
+    if (after.down) {
+      setTimeout(() => {
+        Game.sound("boss");
+        Game.buzz([60, 40, 60, 40, 200]);
+        Game.confetti(1800);
+        Game.toast(`💥 <b>${esc(after.boss.name)} defeated!</b> ${claimMsg}`, "gold");
+      }, 350);
+    }
   }
 
   function announceGains(before, after) {
@@ -599,6 +611,7 @@
         Game.floatText(r.left + r.width / 2, r.top, `+${minutes} XP`);
         Game.sound("exercise");
         Game.buzz([30, 40, 60]);
+        hitBoss(stats.rpg.week.dmg - before.rpg.week.dmg, before.rpg.week, stats.rpg.week, `+${RPG.BOSS_XP} XP and an epic chest added to your loot`);
         announceGains(before, stats);
         break;
       }

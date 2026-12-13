@@ -235,6 +235,9 @@
         tone(1046.5, 0.5, 0.5, "square", 0.07);
         tone(523.25, 0.5, 0.5, "triangle", 0.12);
       } else if (kind === "badge") [987.77, 1318.5, 1975.5].forEach((f, i) => tone(f, i * 0.08, 0.14, "square", 0.06));
+      else if (kind === "hit") { tone(180, 0, 0.06, "square", 0.05); tone(120, 0.05, 0.08, "square", 0.04); }
+      else if (kind === "chest") [523.25, 783.99, 1046.5, 1318.5, 1567.98, 2093].forEach((f, i) => tone(f, i * 0.05, 0.12, "square", 0.05));
+      else if (kind === "boss") [392, 329.63, 261.63, 196].forEach((f, i) => tone(f, i * 0.1, 0.14, "square", 0.07));
     } catch { /* audio unavailable */ }
   }
 
@@ -252,7 +255,7 @@
   }
 
   // Full-screen end-of-workout celebration.
-  function celebrate({ before, after, durationMin, prCount }) {
+  function celebrate({ before, after, durationMin, prCount, extra }) {
     const gained = after.xp - before.xp;
     const levelUp = after.lvl.level > before.lvl.level;
     const newBadges = BADGES.filter((b) => after.badges.includes(b.id) && !before.badges.includes(b.id));
@@ -269,6 +272,7 @@
         <div class="xpbar big"><div id="cel-bar" style="width:${levelUp ? 0 : (before.lvl.into / before.lvl.need) * 100}%"></div></div>
         <p class="muted">${after.lvl.into} / ${after.lvl.need} XP to level ${after.lvl.level + 1}</p>
         ${levelUp ? `<div class="levelup">⬆️ LEVEL UP! ⬆️</div>` : ""}
+        ${extra ? extra.html : ""}
         ${newBadges.length ? `<h3>New badge${newBadges.length > 1 ? "s" : ""}!</h3>
           <div class="badges">${newBadges.map((b) => `<div class="badge-tile unlocked pop-in"><span>${b.icon}</span><b>${b.name}</b></div>`).join("")}</div>` : ""}
         <button class="btn wide" id="cel-close">Nice! 💪</button>
@@ -280,6 +284,7 @@
     countUp(ov.querySelector("#xp-count"), gained);
     setTimeout(() => { ov.querySelector("#cel-bar").style.width = (after.lvl.into / after.lvl.need) * 100 + "%"; }, 300);
     if (newBadges.length) setTimeout(() => sound("badge"), 900);
+    if (extra && extra.init) extra.init(ov);
     ov.querySelector("#cel-close").addEventListener("click", () => {
       ov.classList.add("out");
       setTimeout(() => ov.remove(), 300);
