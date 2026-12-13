@@ -107,96 +107,129 @@
     s0.setDate(s0.getDate() + 3);
     const start = weekKey(s0);
     const wiOf = (d) => Math.max(0, Math.round((weekKey(d) - start) / WEEK));
+    const curWi = wiOf(Date.now());
+    // Hardcore (1 life) applies from the first full week after it was switched on.
+    const hcFrom = state.hardcoreFrom ? weekKey(new Date(state.hardcoreFrom).getTime() + 3 * 864e5) : Infinity;
+    const isHardcore = (wi) => start + wi * WEEK >= hcFrom;
+
     const events = [];
-    let volume = 0, coreWork = 0;
-    state.history.forEach((h, idx) => {
-      events.push({ date: h.date, dmg: workoutDamage(h), idx });
-      for (const it of h.items) {
-        const def = defOf(h.day, it.id);
-        const ex = EXERCISES[it.id];
-        for (const reps of it.sets) {
-          if (def.type !== "time") volume += (parseFloat(it.weight) || 0) * (+reps || 0);
-          if (ex && ex.bend === "floor") coreWork += +reps || 0;
+    state.history.forEach((h, idx) => events.push({ date: h.date, dmg: workoutDamage(h), idx }));
+    state.walks.forEach((w) => events.push({ date: w.date, dmg: (+w.minutes || 0) * DMG.walkMin, mins: +w.minutes || 0 }));
+    events.sort((a, b) => new Date(a.date) - new Date(b.date));
+    const byWeek = {};
+    for (const e of events) (byWeek[wiOf(e.date)] = byWeek[wiOf(e.date)] || []).push(e);
+
+    // A "run" is one hero's life; it resets when a boss survives a hardcore week.
+    const freshRun = () => ({ gold: 0, items: {}, defeated: [], volume: 0, coreWork: 0, walk: 0, workoutsByWeek: {} });
+    let run = freshRun(), runStart = 0, curDealt = 0;
+    const deaths = [], allDefeated = [], everItems = {}, loot = {};
+    const gain = (chest) => {
+      run.gold += chest.gold;
+      if (chest.item) {
+        run.items[chest.item.id] = (run.items[chest.item.id] || 0) + 1;
+        everItems[chest.item.id] = true;
+      }
+    };
+    for (let wi = 0; wi <= curWi; wi++) {
+      const boss = bossFor(wi - runStart);
+      let dealt = 0;
+      for (const e of byWeek[wi] || []) {
+        const before = dealt;
+        dealt += e.dmg;
+        if (e.idx !== undefined) {
+          const h = state.history[e.idx];
+          run.workoutsByWeek[wi] = (run.workoutsByWeek[wi] || 0) + 1;
+          for (const it of h.items) {
+            const def = defOf(h.day, it.id);
+            const ex = EXERCISES[it.id];
+            for (const reps of it.sets) {
+              if (def.type !== "time") run.volume += (parseFloat(it.weight) || 0) * (+reps || 0);
+              if (ex && ex.bend === "floor") run.coreWork += +reps || 0;
+            }
+          }
+          const chest = rollChest("w" + h.date, null, h.items.every((it) => it.done));
+          gain(chest);
+          loot[e.idx] = { chest };
+        } else run.walk += e.mins;
+        if (before < boss.hp && dealt >= boss.hp) {
+          const chest = rollChest("b" + wi, "epic");
+          gain(chest);
+          const kill = { ...boss, date: e.date, chest };
+          run.defeated.push(kill);
+          allDefeated.push(kill);
+          if (e.idx !== undefined) loot[e.idx].boss = kill;
         }
       }
-    });
-    state.walks.forEach((w) => events.push({ date: w.date, dmg: (+w.minutes || 0) * DMG.walkMin, walk: true }));
-    events.sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    const dealt = {};
-    const defeated = [];
-    const loot = {};
-    let gold = 0;
-    const items = {};
-    const gain = (chest) => {
-      gold += chest.gold;
-      if (chest.item) items[chest.item.id] = (items[chest.item.id] || 0) + 1;
-    };
-    for (const e of events) {
-      const wi = wiOf(e.date);
-      const boss = bossFor(wi);
-      const before = dealt[wi] || 0;
-      dealt[wi] = before + e.dmg;
-      if (e.idx !== undefined) {
-        const h = state.history[e.idx];
-        const chest = rollChest("w" + h.date, null, h.items.every((it) => it.done));
-        gain(chest);
-        loot[e.idx] = { chest };
-      }
-      if (before < boss.hp && dealt[wi] >= boss.hp) {
-        const chest = rollChest("b" + wi, "epic");
-        gain(chest);
-        defeated.push({ ...boss, date: e.date, chest });
-        if (e.idx !== undefined) loot[e.idx].boss = defeated[defeated.length - 1];
+      if (wi === curWi) curDealt = dealt;
+      else if (dealt < boss.hp && isHardcore(wi)) {
+        deaths.push({ wi, boss, at: start + (wi + 1) * WEEK, kills: run.defeated.length, gold: run.gold,
+          items: Object.keys(run.items).length, tier: tierFor(run.defeated.length) });
+        runStart = wi + 1;
+        run = freshRun();
       }
     }
 
-    const weekCounts = {};
-    state.history.forEach((h) => { const k = weekKey(h.date); weekCounts[k] = (weekCounts[k] || 0) + 1; });
-    const activeWeeks = Object.values(weekCounts).filter((n) => n >= 2).length;
-    const walkTotal = state.walks.reduce((a, w) => a + (+w.minutes || 0), 0);
-
-    const kills = defeated.length;
-    let tier = 0;
-    GEAR_AT.forEach((n, t) => { if (kills >= n) tier = t; });
-
-    const wi = wiOf(Date.now());
-    const boss = bossFor(wi);
+    const kills = run.defeated.length;
+    const tier = tierFor(kills);
+    const boss = bossFor(curWi - runStart);
     const live = liveDamage(state.current);
-    const dmg = (dealt[wi] || 0) + live;
+    const dmg = curDealt + live;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const daysLeft = Math.round((start + (wi + 1) * WEEK - today) / 86400000);
+    const daysLeft = Math.round((start + (curWi + 1) * WEEK - today) / 86400000);
+    const activeWeeks = Object.values(run.workoutsByWeek).filter((n) => n >= 2).length;
 
     return {
-      gold, items, loot, defeated, kills, tier,
+      gold: run.gold, items: run.items, loot, defeated: run.defeated, kills, tier,
+      allDefeated, everItems, deaths,
       gear: Sprites.GEAR[tier],
       nextGearAt: GEAR_AT[tier + 1],
       stats: {
-        STR: 1 + Math.floor(Math.sqrt(volume / 40)),
-        END: 1 + Math.floor(Math.sqrt(walkTotal / 4)),
+        STR: 1 + Math.floor(Math.sqrt(run.volume / 40)),
+        END: 1 + Math.floor(Math.sqrt(run.walk / 4)),
         VIT: 1 + 3 * activeWeeks,
-        CORE: 1 + Math.floor(Math.sqrt(coreWork / 3))
+        CORE: 1 + Math.floor(Math.sqrt(run.coreWork / 3))
       },
       week: { boss, dmg, live, hp: boss.hp, left: Math.max(0, boss.hp - dmg), down: dmg >= boss.hp,
-        downSaved: (dealt[wi] || 0) >= boss.hp, daysLeft }
+        downSaved: curDealt >= boss.hp, daysLeft, hardcore: isHardcore(curWi) }
     };
   }
 
+  function tierFor(kills) {
+    let tier = 0;
+    GEAR_AT.forEach((n, t) => { if (kills >= n) tier = t; });
+    return tier;
+  }
+
   // Hook RPG results into Game stats: boss kills grant XP and badges.
+  // After a death, level/XP only count what this hero has earned; badges remember your best.
   const baseStats = Game.computeStats;
   Game.computeStats = (state) => {
     const s = baseStats(state);
-    s.rpg = compute(state);
-    s.xp += s.rpg.kills * BOSS_XP;
+    const r = s.rpg = compute(state);
+    const xpBefore = (t) => baseStats({ ...state,
+      history: state.history.filter((h) => new Date(h.date).getTime() < t),
+      walks: state.walks.filter((w) => new Date(w.date).getTime() < t) }).xp;
+    let prevXP = 0;
+    let peak = 1;
+    for (const d of r.deaths) {
+      const x = xpBefore(d.at);
+      d.level = Game.levelFromXP(x - prevXP + d.kills * BOSS_XP).level;
+      peak = Math.max(peak, d.level);
+      prevXP = x;
+    }
+    s.xpTotal = s.xp + r.allDefeated.length * BOSS_XP;
+    s.xp = s.xp - prevXP + r.kills * BOSS_XP;
     s.lvl = Game.levelFromXP(s.xp);
-    s.badges = Game.BADGES.filter((b) => b.test(s)).map((b) => b.id);
+    s.peakLevel = Math.max(peak, s.lvl.level);
+    const forBadges = { ...s, lvl: { ...s.lvl, level: s.peakLevel } };
+    s.badges = Game.BADGES.filter((b) => b.test(forBadges)).map((b) => b.id);
     return s;
   };
   Game.BADGES.push(
-    { id: "boss1", icon: "⚔️", name: "Boss Slayer", desc: "Defeat your first weekly boss", test: (s) => !!s.rpg && s.rpg.kills >= 1 },
-    { id: "raid1", icon: "🐲", name: "Raid Hero", desc: "Defeat a raid boss", test: (s) => !!s.rpg && s.rpg.defeated.some((b) => b.raid) },
-    { id: "collector", icon: "🎒", name: "Collector", desc: "Find every loot item", test: (s) => !!s.rpg && ITEMS.every((i) => s.rpg.items[i.id]) }
+    { id: "boss1", icon: "⚔️", name: "Boss Slayer", desc: "Defeat your first weekly boss", test: (s) => !!s.rpg && s.rpg.allDefeated.length >= 1 },
+    { id: "raid1", icon: "🐲", name: "Raid Hero", desc: "Defeat a raid boss", test: (s) => !!s.rpg && s.rpg.allDefeated.some((b) => b.raid) },
+    { id: "collector", icon: "🎒", name: "Collector", desc: "Find every loot item", test: (s) => !!s.rpg && ITEMS.every((i) => s.rpg.everItems[i.id]) }
   );
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -218,6 +251,8 @@
             <span class="gold-chip"><img class="spr coin" src="${Sprites.coin()}" alt="">${r.gold}</span>
             <span class="mini-chip">${streak ? "🔥" : "🌱"} ${streak} wk</span>
             <span class="mini-chip">🏅 ${s.badges.length}</span>
+            <span class="mini-chip life" title="1 life — fail a weekly boss and this hero dies">❤️ 1 life</span>
+            ${r.deaths.length ? `<span class="mini-chip" title="Heroes fallen">💀 ${r.deaths.length}</span>` : ""}
           </div>
         </div>
       </div>
@@ -241,6 +276,9 @@
       </div>
       <div class="row between"><b class="boss-name">${esc(w.boss.name)}</b><span class="muted">${w.left} / ${w.hp} HP</span></div>
       ${bar("bosshp", pct, "progress hp")}
+      ${w.down ? "" : w.hardcore
+        ? `<p class="hc-warn ${w.daysLeft <= 2 ? "urgent" : ""}">💀 ${w.daysLeft <= 1 ? "LAST DAY! " : ""}If ${esc(w.boss.name)} survives until Sunday night, your hero dies and restarts at Lv 1.</p>`
+        : `<p class="hc-warn safe">🛡️ Practice week — 1-life hardcore starts next Monday.</p>`}
       <p class="muted" style="margin:6px 0 0">${w.down
         ? "Victory! New boss arrives Monday."
         : "Every set you tick hits the boss (heavier = more damage). Walking deals 2 dmg/min."} Defeat bosses for epic chests, +${BOSS_XP} XP and armour upgrades.</p>
@@ -268,6 +306,11 @@
       <div class="trophies">${r.defeated.length
         ? r.defeated.slice().reverse().map((b) => `<img class="spr boss-trophy" src="${Sprites.boss(b.index)}" title="${esc(b.name)}" alt="${esc(b.name)}">`).join("")
         : `<p class="muted">None yet — defeat this week's boss!</p>`}</div>
+      ${r.deaths.length ? `<h3 style="margin-top:16px">💀 Fallen heroes: ${r.deaths.length}</h3>
+        <div class="graveyard">${r.deaths.slice().reverse().map((d) => `<div class="grave-row">
+          <img class="spr boss-trophy" src="${Sprites.boss(d.boss.index)}" alt="">
+          <span>Lv ${d.level} hero · slain by <b>${esc(d.boss.name)}</b><br><small class="muted">week ending ${new Date(d.at - 864e5).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</small></span>
+        </div>`).join("")}</div>` : ""}
     </div>`;
   }
 
@@ -305,5 +348,35 @@
     };
   }
 
-  window.RPG = { compute, setDamage, heroCard, bossCard, sessionBoss, inventoryCard, celebrateExtra, ITEMS, BOSS_XP };
+  // Full-screen "you died" notice for deaths not yet shown (first one in detail).
+  function showDeath(list, s) {
+    const d = list[0];
+    const ov = document.createElement("div");
+    ov.className = "celebrate death";
+    ov.innerHTML = `
+      <div class="celebrate-card">
+        <div class="death-scene">
+          <img class="spr fallen" src="${Sprites.hero(d.tier)}" alt="">
+          <img class="spr boss-spr" src="${Sprites.boss(d.boss.index)}" alt="">
+        </div>
+        <div class="levelup dead">YOUR HERO HAS FALLEN</div>
+        <p><b>${esc(d.boss.name)}</b> survived the week.</p>
+        <div class="death-list">
+          <p>❌ Lost: Lv ${d.level} · ${esc(Sprites.GEAR[d.tier].name)} · ${d.gold} gold · ${d.items} loot item${d.items === 1 ? "" : "s"} · ${d.kills} boss trophies</p>
+          <p>✅ Kept: your workout log, weights, PRs and badges</p>
+        </div>
+        ${list.length > 1 ? `<p class="hc-warn">💀 ${list.length - 1} more hero${list.length > 2 ? "es" : ""} fell in the weeks after.</p>` : ""}
+        <p class="muted">A new Lv 1 hero rises. This week's boss: <b>${esc(s.rpg.week.boss.name)}</b>.</p>
+        <button class="btn wide danger" id="death-close">Rise again ⚔️</button>
+      </div>`;
+    document.body.appendChild(ov);
+    Game.sound("boss");
+    Game.buzz([300, 100, 300, 100, 600]);
+    ov.querySelector("#death-close").addEventListener("click", () => {
+      ov.classList.add("out");
+      setTimeout(() => ov.remove(), 300);
+    });
+  }
+
+  window.RPG = { compute, setDamage, heroCard, bossCard, sessionBoss, inventoryCard, celebrateExtra, showDeath, ITEMS, BOSS_XP };
 })();

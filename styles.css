@@ -270,3 +270,21 @@ dialog h4 { margin: 14px 0 4px; color: var(--accent2); }
 .boss-down { margin-top: 12px; }
 .boss-down .ko { margin: 0 auto; filter: grayscale(.6); animation: none; transform-origin: center; transform: rotate(-90deg); width: 72px; height: 76px; }
 .loot-line small { font-weight: 400; color: var(--muted); }
+
+/* ---------- Hardcore: 1 life ---------- */
+.mini-chip.life { color: #ff7a8a; }
+.hc-warn { margin: 8px 0 0; padding: 6px 8px; font-size: .85rem; background: #3a1020; color: #ffb3bd; box-shadow: inset 0 0 0 2px #9a1f2c; }
+.hc-warn.urgent { background: #6a0f1f; color: #fff; animation: blink .8s steps(2) infinite; }
+.hc-warn.safe { background: #10304a; color: #a8dcff; box-shadow: inset 0 0 0 2px #2d6a9a; }
+.graveyard { display: grid; gap: 8px; margin-top: 8px; }
+.grave-row { display: flex; align-items: center; gap: 10px; font-size: .85rem; background: var(--card2); padding: 6px 8px; }
+.grave-row .boss-trophy { width: 32px; height: 34px; flex: none; }
+.celebrate.death { background: rgba(30, 0, 8, .88); }
+.celebrate.death .celebrate-card { box-shadow: 0 0 0 4px #9a1f2c, 0 0 40px rgba(229, 64, 79, .5); }
+.death-scene { display: flex; align-items: flex-end; justify-content: center; gap: 28px; height: 120px; padding-bottom: 10px;
+  background: linear-gradient(to bottom, #2a0a14 0 70%, #3a2a2a 70%); box-shadow: inset 0 0 0 3px #1a1022; }
+.death-scene .fallen { width: 64px; height: 92px; filter: grayscale(1) brightness(.6); transform: translateY(26px) rotate(-90deg); }
+.death-scene .boss-spr { width: 84px; height: 89px; }
+.levelup.dead { color: #ff5a6a; text-shadow: 3px 3px 0 #000; animation: pxPop .5s steps(4) both; }
+.death-list { text-align: left; background: #050816; padding: 8px 10px; margin: 10px 0; font-size: .85rem; }
+.death-list p { margin: 4px 0; }

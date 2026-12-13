@@ -1,5 +1,5 @@
 // Bump CACHE when you change any app file so phones pick up the update.
-const CACHE = "myfit-v5";
+const CACHE = "myfit-v6";
 const ASSETS = [
   "./",
   "index.html",

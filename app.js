@@ -15,7 +15,9 @@
     walks: [],
     walkGoal: 150,
     sound: true,
-    vibrate: true
+    vibrate: true,
+    hardcoreFrom: null,
+    deathsSeen: 0
   });
 
   let state = load();
@@ -234,7 +236,15 @@
   // ---------- views ----------
   function render() {
     const week = weekNumber();
+    if (!state.hardcoreFrom) { state.hardcoreFrom = Date.now(); save(); }
     stats = Game.computeStats(state);
+    const deaths = stats.rpg.deaths.length;
+    if (deaths > state.deathsSeen) {
+      const fresh = stats.rpg.deaths.slice(state.deathsSeen);
+      state.deathsSeen = deaths;
+      save();
+      setTimeout(() => RPG.showDeath(fresh, stats), 400);
+    }
     Game.fx.sound = state.sound;
     Game.fx.vibrate = state.vibrate;
     $("#week-badge").textContent = state.startDate ? `Week ${week} · ${workoutsThisWeek()}/3` : "Let's start!";
