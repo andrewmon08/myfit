@@ -2,103 +2,101 @@
 (() => {
   "use strict";
 
-  // ---- hero (16 x 23, top 3 rows reserved for a crown) ----
-  const HERO = [
-    "................",
-    "................",
-    "................",
-    "....kkkkkkkk....",
-    "...khhhhhhhhk...",
-    "..khhhhhhhhhhk..",
-    "..khhhhhhhhhhk..",
-    "..khhsshhsshhk..",
-    "..kssssssssssk..",
-    "..kssessssessk..",
-    "..kssessssessk..",
-    "..krssssssssrk..",
-    "..kssssmmssssk..",
-    "...kssssssssk...",
-    "..kaaaaaaaaaak..",
-    ".kakaaAaaAaakak.",
-    ".kakaaaaaaaakak.",
-    ".ksklllllllllsk.",
-    "...kppppppppk...",
-    "...kpppkkpppk...",
-    "...kppk..kppk...",
-    "..kbbbk..kbbbk..",
-    "..kkkkk..kkkkk.."
+  // Mirror each half-row around the centre seam.
+  function mirror(pattern) {
+    return pattern.split(" ").map(left => left + [...left].reverse().join(""));
+  }
+
+  // 20 x 30, three-quarter view facing right.
+  const HEAD = [
+    "....................",
+    ".......kkkkkk.......",
+    ".....kkHHhhhhkk.....",
+    "....kHHHHHHhhhhk....",
+    "...khHHtHHttHhhuk...",
+    "...kHttHHHHHHhhuk...",
+    "...kHHhhHhhHhhhuk...",
+    "...kuuhhuhhhuhhuk...",
+    "...kuuhhSSssShSSk...",
+    "...kuuhsssesssesk...",
+    "...kSShsssesssesk...",
+    "...kSsssssesssesk...",
+    "....kuSSrrssssrrk...",
+    ".....kSSsssmmssk....",
+    "......kkSSSSSSk....."
   ];
-  const CROWN = [
-    "....y..yy..y....",
-    "....yyyyyyyy....",
-    "....yjyyyyjy...."
+  const CROWN = mirror(".....yk..y .....yYkyy .....yywyj .....kYYYY");
+  const COLLAR = [".....kjjjjjjjJk.....", "....kjwwjjjjJJJk...."];
+  const JACKETS = [
+    "....kwaaakaaaaak.... ....kaaakaaaaaak.... ....kAAAkaaaaaAk....",
+    "....kaabbkwaaaak.... ....kAabkaaAaabk.... ....kbbbkaAaaAbk....",
+    "....kwwaakawawak.... ....kaaAkwAaAaAk.... ....kAAAkaAaAaAk....",
+    "...kkwwaaAkaawAk.... ...kwaaaAkwwaaAk.... ....kAAAkaaaaaAk....",
+    "...kywwyaAykywyk.... ...kyaaYYkwyaaYk.... ....kYYYkaayyaYk....",
+    "...kywwaAaykywyk.... ...kyaaYYkwjaaYk.... ....kAAAkayyaaAk...."
+  ].map(pattern => pattern.split(" "));
+  const LEGS = [
+    "....ksskAaaaaAkk....",
+    "....kwskAaaaaAkSk...",
+    "....kSSklllYYlkSk...",
+    ".....kkpppppppkk....",
+    ".....kqpppPPppPk....",
+    ".....kpppPkkppPk....",
+    ".....kpppPkkppPk....",
+    ".....kwwwwkkwwwk....",
+    ".....kbBBbbkkbBBbk..",
+    ".....kkkkkkkkkkkkk.."
   ];
 
-  // ---- monster (16 x 17, top 3 rows reserved for horns) ----
-  const MONSTER = [
-    "................",
-    "................",
-    "................",
-    "......kkkk......",
-    "....kkgwggkk....",
-    "...kgwwggggGk...",
-    "..kgwgggggggGk..",
-    ".kggwwwggwwwgGk.",
-    ".kggwkwggwkwgGk.",
-    ".kggwwwggwwwgGk.",
-    ".kgggggggggggGk.",
-    ".kggkwkwkwkggGk.",
-    ".kgggkkkkkgggGk.",
-    ".kGgggggggggGGk.",
-    "..kGGgggggGGGk..",
-    "...kkGGGGGGkk...",
-    ".....kkkkkk....."
-  ];
-  const HORNS = [
-    "..kk........kk..",
-    "..kyk......kyk..",
-    "...kyk....kyk..."
-  ];
-  const BROW_ROW = "..kgkkkggkkkGk.."; // replaces row 6 for angry brows
+  const HERO_COLORS = {
+    h: "#74381f", H: "#b65628", t: "#f59848", u: "#45202a",
+    s: "#ffdfa5", S: "#ec965e", r: "#ff9375", m: "#a9382f",
+    j: "#ed3524", J: "#961f24", p: "#255cab", q: "#409ee0",
+    b: "#622d24", l: "#41202b"
+  };
 
-  // ---- chests (14 x 10) ----
-  const CHEST = [
-    "..............",
-    "..kkkkkkkkkk..",
-    ".kcccccccccck.",
-    "kcccccccccccck",
-    "kbbbbbyybbbbbk",
-    "kcccckyykcccck",
-    "kcccccccccccck",
-    "kCCCCCCCCCCCCk",
-    "kbbbbbbbbbbbbk",
-    "kkkkkkkkkkkkkk"
-  ];
-  const CHEST_OPEN = [
-    "..kkkkkkkkkk..",
-    ".kCCCCCCCCCCk.",
-    ".kcccccccccck.",
-    "kyyyyyyyyyyyyk",
-    "kyYyYwyYyYwyyk",
-    "kbbbbbbbbbbbbk",
-    "kcccccccccccck",
-    "kCCCCCCCCCCCCk",
-    "kbbbbbbbbbbbbk",
-    "kkkkkkkkkkkkkk"
-  ];
 
+  // Each boss has a separate silhouette, face and stance.
+  const MONSTERS = [
+    // Couch Slime
+    "........ ........ ........ ......kk ....kkgg ...kgggg ..kggggg ..kggggg .kggGGgg .kggkwGg .kggkkgg kggRgggg kggggggk kGgggggg kGGggggG .kkGGGGG ...kkkkk",
+    // Snooze Blob
+    "........ ........ ....kkkk ...kyyyy ..kyjjjj ..kwjJjj .kwwkkkk ..kkgggg .kgggggg .kgkggkg .kggkkgg .kggRggk ..kggggw .kkGGggg kggkGGGG kGGGkkkk .kkk....",
+    // Snack Goblin
+    "........ ....k... ....kyk. k...kYkk kgkkgggg kGggkkgg .kGgwwkk ..kgwkwg ..kgwwgg .kkggggG kggkwwkk kGgkwwcc .kkkcccc ..kgkCCC ..kGGkkk .kggGk.. .kkkkk..",
+    // Desk Dragon
+    "..k..... ..kyk... ..kYyk.k ...kYkkg k..kgggg kgkkkkgg kGkgwykk kGkgwkwg kGGkgggg kGkgGgkk .kkgwwgg .kgkggGG kggkGyyy kGkgGYYY .kkgGyyy .kwwkgGG .kkkkkkk",
+    // Remote Imp
+    ".kk..... .kyk.... .kYyk.kk ..kYkkgg ...kgggg kkgggggg kgkgkkkg kGkgkykg .kkgkkkg ..kgRggk ...kgwwg .kkkkGGG kggkkgjj kGGkkgww .kkgkGGG ..kGkkkk ..kk....",
+    // Pizza Ogre
+    "........ ......kk ....kkyy ...kyyjj ..kyjjyy .kCCCCCC .kkggggg kgkkkggg kGgwwkkg .kgwkwgg kgggggGG kgwggggk kGwwkkky .kGggggg ..kkGGGG .kggkkkk .kkk....",
+    // Scroll Wraith
+    ".......k .....kkg ....kggg ...kggGG ..kggGkk ..kgGkkk .kgGkyyk .kgGkkyy .kgGkkkk kgkgGkkk kGkkgGGG .kkgggGG ..kgGggG .kgGkkgg .kGk..kG .kk....k ........",
+    // Procrastination King
+    "..y....y ..yy..yy ..YyYYyj ..yyjjyy ..kYYYYY .kgggggg .kGkkkgg .kGwwwkk .kGwkwgg .kgggggg kwwggkkk kwjkwggg kjjwkGGy kJjjwkyj kJjjwkGy kyYYykGG .kkkkkkk"
+  ].map(mirror);
+  MONSTERS[0][6] = "..kgwwgggggggk..";
+  MONSTERS[0][7] = "..kwgggggggggk..";
+
+  const CHEST = mirror("..kkkkk .kwbbbc kbccccc kbccccc kykbbkk kbcckyw kbcckYk kbCCCCC kbbbbbb kkkkkkk");
+  const CHEST_OPEN = mirror("..kkkkk .kbbbbb kbcCCCC kbCkkky kkyyJyw kywYyyy kbbbkyy kbCCkYk kbbbbbb kkkkkkk");
   const COIN = [
     "..kkkk..",
-    ".kyyyyk.",
-    "kywyyYyk",
-    "kywyyYyk",
-    "kyyyyYyk",
-    "kyyyyYyk",
+    ".kwyyYk.",
+    "kwyYYyYk",
+    "kyYwyYYk",
+    "kyYyyYYk",
+    "kyyYYyYk",
     ".kYYYYk.",
     "..kkkk.."
   ];
 
-  const BASE = { k: "#1a1022", s: "#ffd3a8", e: "#1a1a2e", r: "#ff9aa2", m: "#c0504d", w: "#ffffff",
+  const SHADING = {
+    S: "#e99775", H: "#bc7541", u: "#46263a", P: "#242747", B: "#a56339",
+    R: "#ff9584", J: "#92294b", c: "#eead55", C: "#a25229"
+  };
+
+  const BASE = { ...SHADING, k: "#1a1022", s: "#ffd3a8", e: "#1a1a2e", r: "#ff9aa2", m: "#c0504d", w: "#ffffff",
     l: "#5a3517", p: "#3b4a7a", b: "#5a3517", h: "#6b3e1f", y: "#ffc93c", Y: "#c27a12", j: "#e5404f" };
 
   const GEAR = [
@@ -150,18 +148,15 @@
 
   const S = 4; // native drawing scale; CSS sizes the image
   const hero = (tier) => url("hero" + tier, () => {
-    const g = GEAR[Math.min(tier, GEAR.length - 1)];
-    const rows = HERO.slice();
-    if (g.crown) CROWN.forEach((r, i) => { rows[i] = r; });
-    return draw(rows, { ...BASE, ...g }, S);
+    const index = Math.min(tier, GEAR.length - 1);
+    const g = GEAR[index];
+    const rows = [...HEAD, ...COLLAR, ...JACKETS[index], ...LEGS];
+    if (g.crown) rows.splice(0, CROWN.length, ...CROWN);
+    return draw(rows, { ...BASE, ...g, ...HERO_COLORS }, 3);
   });
   const boss = (i) => url("boss" + i, () => {
     const b = BOSSES[i % BOSSES.length];
-    const rows = MONSTER.slice();
-    if (b.horns) HORNS.forEach((r, k) => { rows[k] = r; });
-    if (b.crown) CROWN.forEach((r, k) => { rows[k] = r; });
-    if (b.brows) rows[6] = BROW_ROW;
-    return draw(rows, { ...BASE, ...b }, S);
+    return draw(MONSTERS[i % BOSSES.length], { ...BASE, ...b }, S);
   });
   const chest = (tier, open) => url("chest" + tier + open, () => draw(open ? CHEST_OPEN : CHEST, { ...BASE, ...CHESTS[tier] }, S));
   const coin = () => url("coin", () => draw(COIN, BASE, S));

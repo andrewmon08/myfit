@@ -211,7 +211,7 @@ dialog h4 { margin: 14px 0 4px; color: var(--accent2); }
   box-shadow: inset 0 0 0 3px #1a1022;
 }
 .scene { width: 92px; height: 112px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 14px; flex: none; }
-.hero-spr { width: 64px; height: 92px; animation: bob .9s steps(2) infinite; }
+.hero-spr { width: 60px; height: 90px; animation: bob .9s steps(2) infinite; }
 .hero-top { align-items: stretch; gap: 14px; }
 .hero-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
 .gear { font-size: .85rem; color: var(--accent2); }
@@ -226,7 +226,7 @@ dialog h4 { margin: 14px 0 4px; color: var(--accent2); }
 .hbar > div { height: 100%; background: linear-gradient(180deg, #a8f0b5 0 2px, #4fd16a 2px); }
 
 .battle { position: relative; display: flex; align-items: flex-end; justify-content: space-around; height: 130px; margin: 10px 0; padding-bottom: 16px; }
-.hero-mini { width: 48px; height: 69px; animation: bob .9s steps(2) infinite; }
+.hero-mini { width: 40px; height: 60px; animation: bob .9s steps(2) infinite; }
 .boss-spr { width: 96px; height: 102px; animation: squish 1.1s steps(2) infinite; transform-origin: bottom center; }
 .vs { align-self: center; font-family: var(--px, sans-serif); font-size: 12px; color: #e5404f; text-shadow: 2px 2px 0 #fff; }
 .boss-name { color: #ff9a9a; }
@@ -283,7 +283,7 @@ dialog h4 { margin: 14px 0 4px; color: var(--accent2); }
 .celebrate.death .celebrate-card { box-shadow: 0 0 0 4px #9a1f2c, 0 0 40px rgba(229, 64, 79, .5); }
 .death-scene { display: flex; align-items: flex-end; justify-content: center; gap: 28px; height: 120px; padding-bottom: 10px;
   background: linear-gradient(to bottom, #2a0a14 0 70%, #3a2a2a 70%); box-shadow: inset 0 0 0 3px #1a1022; }
-.death-scene .fallen { width: 64px; height: 92px; filter: grayscale(1) brightness(.6); transform: translateY(26px) rotate(-90deg); }
+.death-scene .fallen { width: 60px; height: 90px; filter: grayscale(1) brightness(.6); transform: translateY(26px) rotate(-90deg); }
 .death-scene .boss-spr { width: 84px; height: 89px; }
 .levelup.dead { color: #ff5a6a; text-shadow: 3px 3px 0 #000; animation: pxPop .5s steps(4) both; }
 .death-list { text-align: left; background: #050816; padding: 8px 10px; margin: 10px 0; font-size: .85rem; }
